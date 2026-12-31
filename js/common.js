@@ -3,4 +3,4 @@ const COLORS={ANA:'#f47a38',BOS:'#ffb81c',BUF:'#003087',CGY:'#c8102e',CAR:'#cc00
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const api=async p=>{const r=await fetch(BASE+p,{cache:'no-cache'});if(!r.ok)throw Error('status '+r.status);return r.json()};
-const help=e=>BASE?'This isn’t in the published data, which only covers the last few days of games.':location.protocol==='file:'?'Start the site with "python serve.py" and open http://localhost:8000.':'The NHL feed didn’t load ('+e.message+'). Check your connection and reload.';
+const help=e=>BASE?t('error.notPublished'):location.protocol==='file:'?t('error.serveLocally'):t('error.feedFailed',{error:e.message});

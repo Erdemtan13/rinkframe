@@ -1,10 +1,10 @@
 // 2D mode: a top-down board, with each player as a circle carrying the team logo.
 const THEMES={
-  normal:{name:'Normal',bg:'#17122b',ice:'#eef6ff',red:'#c8102e',blue:'#1d50a2',edge:'#ffb238',text:'#17122b'},
-  chalk:{name:'Chalkboard',bg:'#3a2a1c',ice:'#1f4034',red:'#f2b8ae',blue:'#b7d9f2',edge:'#f1f1e8',text:'#f1f1e8'},
-  white:{name:'Whiteboard',bg:'#9aa0a8',ice:'#fdfdfb',red:'#d7263d',blue:'#1f4fbf',edge:'#3c4048',text:'#15171c'},
-  plan:{name:'Plan board',bg:'#5b3a1e',ice:'#d9b27c',red:'#8c2f1b',blue:'#24456b',edge:'#3b2412',text:'#2a190b'},
-  blueprint:{name:'Blueprint',bg:'#06233f',ice:'#0e4a84',red:'#ffffff',blue:'#9fd0ff',edge:'#ffffff',text:'#ffffff'}
+  normal:{nameKey:'theme.normal',bg:'#17122b',ice:'#eef6ff',red:'#c8102e',blue:'#1d50a2',edge:'#ffb238',text:'#17122b'},
+  chalk:{nameKey:'theme.chalkboard',bg:'#3a2a1c',ice:'#1f4034',red:'#f2b8ae',blue:'#b7d9f2',edge:'#f1f1e8',text:'#f1f1e8'},
+  white:{nameKey:'theme.whiteboard',bg:'#9aa0a8',ice:'#fdfdfb',red:'#d7263d',blue:'#1f4fbf',edge:'#3c4048',text:'#15171c'},
+  plan:{nameKey:'theme.plan',bg:'#5b3a1e',ice:'#d9b27c',red:'#8c2f1b',blue:'#24456b',edge:'#3b2412',text:'#2a190b'},
+  blueprint:{nameKey:'theme.blueprint',bg:'#06233f',ice:'#0e4a84',red:'#ffffff',blue:'#9fd0ff',edge:'#ffffff',text:'#ffffff'}
 };
 function createFlat(cv,redraw){
   const c=cv.getContext('2d'),logos={};let k=1,ox=0,oy=0,drawn=[];

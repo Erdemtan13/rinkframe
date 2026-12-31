@@ -1,25 +1,25 @@
 // The pre-match show: full-screen graphics that play one after another, like a TV build-up.
 function createInfo({G,pbp,home,away,opening}){
   const button=$('#infobtn');
-  const root=document.createElement('div');root.id='info';root.hidden=true;root.setAttribute('role','dialog');root.setAttribute('aria-label','Match info');
-  root.innerHTML='<div class="ibar"><a class="logo" href="index.html"><img src="logo.svg" alt="" width="40" height="40">Match info</a><span id="icount"></span><button id="iprev" aria-label="Previous">◀</button><button id="ipause">Pause</button><button id="inext" aria-label="Next">▶</button><button id="iclose">Close</button></div><div id="ibar"><i></i></div><div id="ibody"></div>';
-  const curtain=document.createElement('div');curtain.id='infowipe';curtain.className='wipe';curtain.hidden=true;curtain.innerHTML='<div><img src="logo.svg" alt=""><b>Match info</b></div>';
+  const root=document.createElement('div');root.id='info';root.hidden=true;root.setAttribute('role','dialog');root.setAttribute('aria-label',t('info.matchInfo'));
+  root.innerHTML=`<div class="ibar"><a class="logo" href="index.html"><img src="logo.svg" alt="" width="40" height="40">${esc(t('info.matchInfo'))}</a><span id="icount"></span><button id="iprev" aria-label="${esc(t('info.previous'))}">◀</button><button id="ipause">${esc(t('controls.pause'))}</button><button id="inext" aria-label="${esc(t('info.next'))}">▶</button><button id="iclose">${esc(t('info.close'))}</button></div><div id="ibar"><i></i></div><div id="ibody"></div>`;
+  const curtain=document.createElement('div');curtain.id='infowipe';curtain.className='wipe';curtain.hidden=true;curtain.innerHTML=`<div><img src="logo.svg" alt=""><b>${esc(t('info.matchInfo'))}</b></div>`;
   curtain.style.inset='0';document.body.append(root,curtain);
   const body=root.querySelector('#ibody'),still=matchMedia('(prefers-reduced-motion: reduce)').matches;
   let loaded=null,raf,at=0,shown=0,then=0,paused=still,busy=false,slides=[];
 
   const name=v=>esc(v?.default??'');
-  const day=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+  const day=d=>new Date(d+'T12:00:00Z').toLocaleDateString(I18N.lang,{day:'numeric',month:'short',timeZone:'UTC'});
   // The last five finished games for a team, up to and including this one, newest first.
   async function form(team){
     const season=G.season||(y=>`${y}${y+1}`)(+gameId.slice(0,4));
     const {games=[]}=await api(`api/club-schedule-season/${team}/${season}`);
     return games.filter(g=>['OFF','FINAL'].includes(g.gameState)&&g.gameType>1&&g.gameDate<=G.gameDate).sort((a,b)=>b.gameDate.localeCompare(a.gameDate)).slice(0,5).map(g=>{
       const isHome=g.homeTeam.abbrev===team,us=isHome?g.homeTeam:g.awayTeam,them=isHome?g.awayTeam:g.homeTeam,late=['OT','SO'].includes(g.gameOutcome?.lastPeriodType);
-      return{id:g.id,date:g.gameDate,opp:them.abbrev,at:isHome?'vs':'at',score:`${us.score} – ${them.score}`,result:us.score>them.score?'W':late&&g.gameType===2?'OTL':'L'};
+      return{id:g.id,date:g.gameDate,opp:them.abbrev,at:isHome?t('info.vs'):t('info.at'),score:`${us.score} – ${them.score}`,result:us.score>them.score?t('info.resultWin'):late&&g.gameType===2?t('info.resultOvertimeLoss'):t('info.resultLoss')};
     });
   }
-  const chips=(games,extra=()=>'')=>`<div class="form">${games.map(g=>`<span class="${g.result}"><b>${g.result} ${g.score}</b>${day(g.date)} ${g.at} ${esc(g.opp)}${extra(g)}</span>`).join('')||'<p>No finished games found.</p>'}</div>`;
+  const chips=(games,extra=()=>'')=>`<div class="form">${games.map(g=>`<span class="${g.result}"><b>${g.result} ${g.score}</b>${day(g.date)} ${g.at} ${esc(g.opp)}${extra(g)}</span>`).join('')||`<p>${esc(t('info.formNone'))}</p>`}</div>`;
 
   // Everything a player did in those games, turned so their team always attacks to the right.
   function record(player,games,plays){
@@ -69,36 +69,36 @@ function createInfo({G,pbp,home,away,opening}){
     (half?[-22,22]:[-22,22]).map(y=>[69,...(half?[]:[-69])].map(x=>`<circle cx="${x}" cy="${y}" r="15" fill="none" stroke="#c8102e" stroke-width=".4"/>`).join('')).join('')+
     (half?[1]:[1,-1]).map(s=>`<path d="M${89*s} -6A6 6 0 0 ${s>0?0:1} ${89*s} 6Z" fill="#8ecbff"/><g transform="translate(${89*s} 0) scale(${s} 1)"><path d="M0 -3H3.5Q5 0 3.5 3H0" fill="#fff"/><path d="M1 -3V3M2 -3V3M3 -3V3M0 -1.5H4M0 0H4.3M0 1.5H4" stroke="#8d99ad" stroke-width=".2"/><path d="M0 -3H3.5Q5 0 3.5 3H0" fill="none" stroke="#8d99ad" stroke-width=".5"/><path d="M0 -3V3" stroke="#d4152f" stroke-width="1.1" stroke-linecap="round"/></g>`).join('');
   // Canvas y grows downwards, so rink y is negated.
-  const shotMap=shots=>`<svg viewBox="-1 -44 102 88" aria-label="Shot map">${rink(true)}${[...shots].sort((a,b)=>(a[2]==='goal')-(b[2]==='goal')).map(([x,y,k])=>k==='goal'?`<circle cx="${x}" cy="${-y}" r="2.4" fill="#ffb238" stroke="#17122b" stroke-width=".8"/>`:k==='save'?`<circle cx="${x}" cy="${-y}" r="1.7" fill="#3fa9e0" stroke="#17122b" stroke-width=".4"/>`:`<path d="M${x-1.3} ${-y-1.3}l2.6 2.6m0 -2.6l-2.6 2.6" stroke="#6b6480" stroke-width=".6"/>`).join('')}</svg>`;
-  const heatMap=spots=>`<svg viewBox="-101 -44 202 88" aria-label="Heat map">${rink(false)}${spots.length?`<image href="${heatImage(spots)}" x="-100" y="-42.5" width="200" height="85"/>`:''}</svg>`;
+  const shotMap=shots=>`<svg viewBox="-1 -44 102 88" aria-label="${esc(t('info.shotMapAria'))}">${rink(true)}${[...shots].sort((a,b)=>(a[2]==='goal')-(b[2]==='goal')).map(([x,y,k])=>k==='goal'?`<circle cx="${x}" cy="${-y}" r="2.4" fill="#ffb238" stroke="#17122b" stroke-width=".8"/>`:k==='save'?`<circle cx="${x}" cy="${-y}" r="1.7" fill="#3fa9e0" stroke="#17122b" stroke-width=".4"/>`:`<path d="M${x-1.3} ${-y-1.3}l2.6 2.6m0 -2.6l-2.6 2.6" stroke="#6b6480" stroke-width=".6"/>`).join('')}</svg>`;
+  const heatMap=spots=>`<svg viewBox="-101 -44 202 88" aria-label="${esc(t('info.heatMapAria'))}">${rink(false)}${spots.length?`<image href="${heatImage(spots)}" x="-100" y="-42.5" width="200" height="85"/>`:''}</svg>`;
 
   function profile(p,team,games,plays,track){
     const r=record(p,games,plays),goalie=p.positionCode==='G',played=games.filter(g=>r.by[g.id]),latest=played[0],full=`${name(p.firstName)} ${name(p.lastName)}`;
-    const line=g=>{const t=r.by[g.id];return !t?'<br>Did not dress':goalie?`<br>${t.saves} saves, ${t.against} against`:`<br>${t.goals} goal${t.goals===1?'':'s'}`};
+    const line=g=>{const rec=r.by[g.id];return !rec?`<br>${esc(t('info.didNotDress'))}`:goalie?`<br>${esc(t('info.goalieLine',{saves:rec.saves,against:rec.against}))}`:`<br>${esc(t('info.goalsLine',{goals:rec.goals}))}`};
     const kinds=k=>r.shots.filter(s=>s[2]===k).length,spots=track.who[p.playerId]||[];
-    return `<section style="--c:${COLORS[team]||'#888'}"><div class="phead"><img class="mug" src="${esc(p.headshot)}" alt="${full}" loading="lazy" onerror="this.src='logo.svg'"><div>${logoTag(team,70)}<div class="big-name">${full}</div><p>#${p.sweaterNumber} · ${esc({C:'Centre',L:'Left wing',R:'Right wing',D:'Defence',G:'Goalie'}[p.positionCode]||p.positionCode)} · ${esc(team)}</p>
-      <h3>${latest?goalie?`Last match: ${r.by[latest.id].saves} saves, ${r.by[latest.id].against} goals against`:`Goals last match: ${r.by[latest.id].goals}`:'No recent matches'}</h3></div></div>
+    return `<section style="--c:${COLORS[team]||'#888'}"><div class="phead"><img class="mug" src="${esc(p.headshot)}" alt="${full}" loading="lazy" onerror="this.src='logo.svg'"><div>${logoTag(team,70)}<div class="big-name">${full}</div><p>${esc(t('info.playerLine',{number:p.sweaterNumber,position:{C:t('position.centre'),L:t('position.leftWing'),R:t('position.rightWing'),D:t('position.defence'),G:t('position.goalie')}[p.positionCode]||p.positionCode,team}))}</p>
+      <h3>${esc(latest?goalie?t('info.lastMatchGoalie',{saves:r.by[latest.id].saves,against:r.by[latest.id].against}):t('info.goalsLastMatch',{goals:r.by[latest.id].goals}):t('info.noRecentMatches'))}</h3></div></div>
       ${chips(games,line)}
-      <div class="maps"><div><h3>${goalie?'Shots faced':'Shot map'}</h3>${shotMap(r.shots)}<p class="key">● gold: goal ${kinds('goal')} · ● blue: saved ${kinds('save')}${goalie?'':` · × missed or blocked ${kinds('miss')}`}</p></div>
-      <div><h3>Heatmap, last ${played.length} match${played.length===1?'':'es'}</h3>${heatMap(spots)}<p class="key">${spots.length?`Where they were, sampled ten times a second (${(spots.length/10).toFixed(0)} s of tracking), attacking to the right.`:'No tracked positions for this player in these matches.'} The NHL only tracks the seconds around goals: ${track.goals} of ${track.total} goals loaded.</p></div></div></section>`;
+      <div class="maps"><div><h3>${esc(t(goalie?'info.shotsFaced':'info.shotMap'))}</h3>${shotMap(r.shots)}<p class="key">${esc(t('info.shotKey',{goals:kinds('goal'),saves:kinds('save')}))}${goalie?'':esc(t('info.shotKeyMiss',{misses:kinds('miss')}))}</p></div>
+      <div><h3>${esc(t('info.heatmapTitle',{count:played.length}))}</h3>${heatMap(spots)}<p class="key">${esc(spots.length?t('info.heatmapWhere',{seconds:(spots.length/10).toFixed(0)}):t('info.heatmapNone'))} ${esc(t('info.trackingNote',{loaded:track.goals,total:track.total}))}</p></div></div></section>`;
   }
 
   // The dressed players by position. The NHL feeds used here don't give the starting lines.
   function squad(team,players){
     const row=(title,codes)=>{const list=players.filter(p=>codes.includes(p.positionCode));return !list.length?'':`<h3>${title}</h3><div class="squad">${list.map((p,i)=>`<figure style="--d:${i*60}ms"><img src="${esc(p.headshot)}" alt="" onerror="this.src='logo.svg'"><figcaption><b>${p.sweaterNumber}</b> ${name(p.lastName)}</figcaption></figure>`).join('')}</div>`};
-    return `<section data-wipe style="--c:${COLORS[team]||'#888'}"><h2>${logoTag(team,70)} ${esc(team)} squad</h2>${row('Forwards',['L','C','R'])}${row('Defence',['D'])}${row('Goalies',['G'])}</section>`;
+    return `<section data-wipe style="--c:${COLORS[team]||'#888'}"><h2>${logoTag(team,70)} ${esc(t('info.squad',{team}))}</h2>${row(t('info.forwards'),['L','C','R'])}${row(t('info.defence'),['D'])}${row(t('info.goalies'),['G'])}</section>`;
   }
   async function build(){
     const [rail,homeForm,awayForm]=await Promise.all([api(`api/gamecenter/${gameId}/right-rail`).catch(()=>({})),form(home).catch(()=>[]),form(away).catch(()=>[])]);
     const plays={[gameId]:pbp};
     await Promise.all([...new Set([...homeForm,...awayForm].map(g=>g.id))].filter(id=>!plays[id]).map(async id=>plays[id]=await api(`api/gamecenter/${id}/play-by-play`).catch(()=>null)));
-    const track=await positions(plays,(n,of)=>{body.innerHTML=`<section><h2>Loading player tracking… ${n} of ${of}</h2></section>`});
+    const track=await positions(plays,(n,of)=>{body.innerHTML=`<section><h2>${esc(t('info.loadingTracking',{done:n,total:of}))}</h2></section>`});
     const info=rail.gameInfo||{},people=(list,role)=>(list||[]).map(o=>`<p>${role}<b>${name(o.fullName||o)}</b>${o.sweaterNumber?'#'+o.sweaterNumber:''}</p>`).join('');
     const sides=[[away,info.awayTeam,awayForm,pbp.awayTeam?.id],[home,info.homeTeam,homeForm,pbp.homeTeam?.id]];
-    let html=`<section class="title" data-wipe><p>Match preview</p><div class="versus">${logoTag(away,260)}<b>${esc(away)} <small>at</small> ${esc(home)}</b>${logoTag(home,260)}</div><p>${esc(G.gameDate)} ${name(G.venue)}</p></section>
-      <section data-wipe><h2>Officials</h2><div class="people">${people(info.referees,'Referee')+people(info.linesmen,'Linesman')||'<p>Not published for this game.</p>'}</div></section>
-      <section><h2>Coaches</h2><div class="people">${sides.map(([t,s])=>`<p>${logoTag(t,40)} ${esc(t)} head coach<b>${name(s?.headCoach)||'Not published'}</b></p>`).join('')}</div></section>
-      ${sides.map(([t,,games])=>`<section><h2>${logoTag(t,70)} ${esc(t)}: last ${games.length} matches</h2>${chips(games)}</section>`).join('')}`;
+    let html=`<section class="title" data-wipe><p>${esc(t('info.matchPreview'))}</p><div class="versus">${logoTag(away,260)}<b>${esc(away)} <small>${esc(t('info.at'))}</small> ${esc(home)}</b>${logoTag(home,260)}</div><p>${esc(G.gameDate)} ${name(G.venue)}</p></section>
+      <section data-wipe><h2>${esc(t('info.officials'))}</h2><div class="people">${people(info.referees,t('info.referee'))+people(info.linesmen,t('info.linesman'))||`<p>${esc(t('info.notPublishedGame'))}</p>`}</div></section>
+      <section><h2>${esc(t('info.coaches'))}</h2><div class="people">${sides.map(([team,s])=>`<p>${logoTag(team,40)} ${esc(t('info.headCoach',{team}))}<b>${name(s?.headCoach)||esc(t('info.notPublished'))}</b></p>`).join('')}</div></section>
+      ${sides.map(([team,,games])=>`<section><h2>${logoTag(team,70)} ${esc(t('info.lastMatches',{team,count:games.length}))}</h2>${chips(games)}</section>`).join('')}`;
     for(const [team,,games,teamId] of sides){
       const players=(pbp.rosterSpots||[]).filter(p=>p.teamId===teamId).sort((a,b)=>a.sweaterNumber-b.sweaterNumber);
       html+=squad(team,players)+players.map(p=>profile(p,team,games,plays,track)).join('');
@@ -107,7 +107,7 @@ function createInfo({G,pbp,home,away,opening}){
   }
 
   const seconds=el=>el.classList.contains('title')?6:el.querySelector('.phead')?8:el.querySelector('.squad')?9:6;
-  const label=()=>root.querySelector('#ipause').textContent=paused?'Play':'Pause';
+  const label=()=>root.querySelector('#ipause').textContent=t(paused?'controls.play':'controls.pause');
   function show(i){
     at=(i+slides.length)%slides.length;shown=0;slides.forEach((el,j)=>el.classList.toggle('on',j===at));
     slides[at].scrollTop=0;root.querySelector('#icount').textContent=`${at+1} / ${slides.length}`;
@@ -130,7 +130,7 @@ function createInfo({G,pbp,home,away,opening}){
     sweep(()=>{
       root.hidden=false;document.body.style.overflow='hidden';then=performance.now();label();root.querySelector('#iclose').focus();raf=requestAnimationFrame(play);
       if(loaded){if(slides.length)show(0);return}
-      slides=[];body.innerHTML='<section class="on"><h2>Loading match info…</h2></section>';
+      slides=[];body.innerHTML=`<section class="on"><h2>${esc(t('info.loading'))}</h2></section>`;
       loaded=build().then(html=>{body.innerHTML=html;start()},e=>{loaded=null;body.innerHTML=`<section class="on"><p>${esc(help(e))}</p></section>`});
     });
   }
