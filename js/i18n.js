@@ -4,6 +4,7 @@
 const LANGUAGES=[
   {code:'en',name:'English'},
   {code:'fr',name:'Français'},
+  {code:'tr',name:'Türkçe'},
 ];
 const I18N=(()=>{
   const supported=code=>LANGUAGES.some(l=>l.code===code)?code:null;
