@@ -1,6 +1,6 @@
-// Team logos, relayed by serve.py so they can be drawn onto canvases.
+// Team logos, served from the local logos/ folder (no NHL requests, no 429s).
 // "light" art is for pale backgrounds, "dark" art for dark ones.
-const logoURL=(team,tone='dark')=>`${BASE}logos/${encodeURIComponent(team)}_${tone}.svg`;
+const logoURL=(team,tone='dark')=>`logos/${encodeURIComponent(team)}_${tone}.svg`;
 const logoTag=(team,size=28,tone='dark')=>`<img class="team" src="${logoURL(team,tone)}" alt="" width="${size}" height="${size}" onerror="this.style.display='none'">`;
 const logoCache={};
 // Resolves to an image ready for drawImage, or null if the logo can't be loaded.

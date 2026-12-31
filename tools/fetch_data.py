@@ -5,8 +5,7 @@ so this downloads them ahead of time.   python tools/fetch_data.py [--days 2] [-
 import argparse, concurrent.futures, datetime, json, os, shutil, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROUTES = {'api/': 'https://api-web.nhle.com/v1/', 'sprites/': 'https://wsr.nhle.com/sprites/',
-          'logos/': 'https://assets.nhle.com/logos/nhl/svg/'}
+ROUTES = {'api/': 'https://api-web.nhle.com/v1/', 'sprites/': 'https://wsr.nhle.com/sprites/'}
 TEAMS = 'ANA BOS BUF CGY CAR CHI COL CBJ DAL DET EDM FLA LAK MIN MTL NSH NJD NYI NYR OTT PHI PIT SJS SEA STL TBL TOR UTA VAN VGK WSH WPG'.split()
 FINISHED = ('OFF', 'FINAL')
 
@@ -88,9 +87,10 @@ def main():
     for gid in history:
         plays = site.json(f'api/gamecenter/{gid}/play-by-play').get('plays', [])
         tracking.update(sprite(e['pptReplayUrl']) for e in plays if e.get('pptReplayUrl'))
-    logos = [f'logos/{t}_{tone}.svg' for t in TEAMS for tone in ('dark', 'light')]
+    # Logos live in the repo's logos/ folder and are copied into _site by copytree above;
+    # downloading them from the NHL on every build was what triggered HTTP 429.
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
-        list(pool.map(site.save, logos + sorted(tracking)))
+        list(pool.map(site.save, sorted(tracking)))
     open(os.path.join(args.out, 'js', 'config.js'), 'w').write(f"const BASE='data/',LATEST='{dates[0]}';\n")
 
     size = sum(os.path.getsize(os.path.join(d, f)) for d, _, files in os.walk(args.out) for f in files)
