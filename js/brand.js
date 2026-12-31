@@ -4,9 +4,9 @@ const brandReady=Promise.all([LOGO.decode(),document.fonts.load('800 80px "Saira
 // Mark plus wordmark, centred on (cx,cy), h pixels tall.
 function drawBrand(c,cx,cy,h,fg){
   c.save();c.font=`800 ${h*.86}px "Saira Condensed",Impact,sans-serif`;c.textAlign='left';c.textBaseline='middle';c.fillStyle=fg;
-  const gap=h*.22,x=cx-(h+gap+c.measureText('PITCHFRAME').width)/2;
+  const gap=h*.22,x=cx-(h+gap+c.measureText('RINKFRAME').width)/2;
   if(LOGO.complete&&LOGO.naturalWidth)c.drawImage(LOGO,x,cy-h/2,h,h);
-  c.fillText('PITCHFRAME',x+h+gap,cy+h*.04);c.restore();
+  c.fillText('RINKFRAME',x+h+gap,cy+h*.04);c.restore();
 }
 // One advertising panel that repeats along a board.
 function adTexture(repeat){

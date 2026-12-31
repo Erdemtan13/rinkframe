@@ -1,5 +1,5 @@
-// The pre-match show: full-screen graphics that play one after another.
-function createInfo({match,fullName,opening}){
+// The pre-match show: full-screen graphics that play one after another, like a TV build-up.
+function createInfo({G,pbp,home,away,opening}){
   const button=$('#infobtn');
   const root=document.createElement('div');root.id='info';root.hidden=true;root.setAttribute('role','dialog');root.setAttribute('aria-label','Match info');
   root.innerHTML='<div class="ibar"><a class="logo" href="index.html"><img src="logo.svg" alt="" width="40" height="40">Match info</a><span id="icount"></span><button id="iprev" aria-label="Previous">◀</button><button id="ipause">Pause</button><button id="inext" aria-label="Next">▶</button><button id="iclose">Close</button></div><div id="ibar"><i></i></div><div id="ibody"></div>';
@@ -8,31 +8,105 @@ function createInfo({match,fullName,opening}){
   const body=root.querySelector('#ibody'),still=matchMedia('(prefers-reduced-motion: reduce)').matches;
   let loaded=null,raf,at=0,shown=0,then=0,paused=still,busy=false,slides=[];
 
-  const rink=pitch=>`<rect x="-55" y="-36" width="110" height="72" fill="#2f8f4e"/><g fill="none" stroke="#fff" stroke-width=".35"><rect x="-52.5" y="-34" width="105" height="68"/><path d="M0-34V34"/><circle r="9.15"/><path d="M36-20.16H52.5V20.16H36ZM-36-20.16H-52.5V20.16H-36ZM47-9.16H52.5V9.16H47ZM-47-9.16H-52.5V9.16H-47Z"/><path d="M52.5-3.66h2.2v7.32h-2.2M-52.5-3.66h-2.2v7.32h2.2"/></g>`;
-  const svg=(inner,label)=>`<svg viewBox="-56 -37 112 74" aria-label="${label}">${rink()}${inner}</svg>`;
-  function heat(cells){
-    const K=6,cv=document.createElement('canvas');cv.width=105*K;cv.height=68*K;const c=cv.getContext('2d'),max=Math.max(1,...Object.values(cells));
-    for(const [k,n] of Object.entries(cells).sort((a,b)=>a[1]-b[1])){const [i,j]=k.split(',').map(Number),x=(i*3+1.5)*K,y=(j*3+1.5)*K,w=Math.sqrt(n/max),g=c.createRadialGradient(x,y,0,x,y,6*K),hue=55-55*w;
-      g.addColorStop(0,`hsla(${hue},95%,50%,${.1+.75*w})`);g.addColorStop(1,`hsla(${hue},95%,50%,0)`);c.fillStyle=g;c.fillRect(x-6*K,y-6*K,12*K,12*K)}
-    return `<image href="${cv.toDataURL()}" x="-52.5" y="-34" width="105" height="68"/>`;
+  const name=v=>esc(v?.default??'');
+  const day=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+  // The last five finished games for a team, up to and including this one, newest first.
+  async function form(team){
+    const season=G.season||(y=>`${y}${y+1}`)(+gameId.slice(0,4));
+    const {games=[]}=await api(`api/club-schedule-season/${team}/${season}`);
+    return games.filter(g=>['OFF','FINAL'].includes(g.gameState)&&g.gameType>1&&g.gameDate<=G.gameDate).sort((a,b)=>b.gameDate.localeCompare(a.gameDate)).slice(0,5).map(g=>{
+      const isHome=g.homeTeam.abbrev===team,us=isHome?g.homeTeam:g.awayTeam,them=isHome?g.awayTeam:g.homeTeam,late=['OT','SO'].includes(g.gameOutcome?.lastPeriodType);
+      return{id:g.id,date:g.gameDate,opp:them.abbrev,at:isHome?'vs':'at',score:`${us.score} – ${them.score}`,result:us.score>them.score?'W':late&&g.gameType===2?'OTL':'L'};
+    });
   }
-  const shots=list=>list.map(([x,y,k])=>k==='goal'?`<circle cx="${x}" cy="${y}" r="2" fill="#ffd21f" stroke="#0d2418" stroke-width=".6"/>`:k==='save'?`<circle cx="${x}" cy="${y}" r="1.4" fill="#3fd0c9" stroke="#0d2418" stroke-width=".4"/>`:`<path d="M${x-1.1} ${y-1.1}l2.2 2.2m0-2.2l-2.2 2.2" stroke="#fff" stroke-width=".5"/>`).join('');
+  const chips=(games,extra=()=>'')=>`<div class="form">${games.map(g=>`<span class="${g.result}"><b>${g.result} ${g.score}</b>${day(g.date)} ${g.at} ${esc(g.opp)}${extra(g)}</span>`).join('')||'<p>No finished games found.</p>'}</div>`;
+
+  // Everything a player did in those games, turned so their team always attacks to the right.
+  function record(player,games,plays){
+    const out={shots:[],by:{}};
+    for(const g of games){const data=plays[g.id],me=data?.rosterSpots?.find(p=>p.playerId===player.playerId);if(!me)continue;
+      const tally=out.by[g.id]={goals:0,saves:0,against:0},isHome=me.teamId===data.homeTeam.id,id=player.playerId,goalie=player.positionCode==='G';
+      for(const e of data.plays){const d=e.details;if(!d||d.xCoord==null||e.periodDescriptor.periodType==='SO')continue;
+        const faced=goalie&&d.goalieInNetId===id,shot=d.shootingPlayerId===id||d.scoringPlayerId===id,goal=e.typeDescKey==='goal';
+        // Goalie plots show the shots coming at them, so use the shooter's direction.
+        const flip=attacking(e,faced?!isHome:isHome),x=d.xCoord*flip,y=d.yCoord*flip;
+        if(!shot&&!faced)continue;
+        const kind=goal?'goal':e.typeDescKey==='shot-on-goal'?'save':e.typeDescKey==='missed-shot'||e.typeDescKey==='blocked-shot'?'miss':null;
+        if(!kind||!(goalie?faced&&kind!=='miss':shot))continue;
+        out.shots.push([x,y,kind]);if(kind==='goal')tally[goalie?'against':'goals']++;if(goalie&&kind==='save')tally.saves++;
+      }
+    }
+    return out;
+  }
+  // Every tracked position, ten a second, for the seconds around each goal. Turned so the player's team attacks right.
+  async function positions(plays,progress){
+    const goals=Object.values(plays).flatMap(d=>(d?.plays||[]).filter(e=>e.typeDescKey==='goal'&&e.pptReplayUrl).map(e=>({e,data:d})));
+    const who={};let next=0,done=0,loadedGoals=0;
+    async function worker(){while(next<goals.length){const{e,data}=goals[next++];
+      try{const frames=await api(e.pptReplayUrl.slice(e.pptReplayUrl.indexOf('/sprites/')+1));
+        const teams=Object.fromEntries(data.rosterSpots.map(p=>[p.playerId,p.teamId]));
+        // The end the puck finishes at is the end the scoring team was attacking.
+        const puck=frames.map(f=>f.onIce['1']).filter(o=>o?.x!=null),deep=puck.filter(o=>Math.abs(o.x/12-100)>=86),end=Math.sign((deep.at(-1)||puck.at(-1)).x/12-100)||1;
+        for(const f of frames)for(const o of Object.values(f.onIce)){if(!o.playerId||o.x==null)continue;
+          const dir=teams[o.playerId]===e.details.eventOwnerTeamId?end:-end;(who[o.playerId]||=[]).push([(o.x/12-100)*dir,-(o.y/12-42.5)*dir])}
+        loadedGoals++;
+      }catch{}
+      progress(++done,goals.length)}}
+    await Promise.all(Array.from({length:6},worker));
+    return{who,goals:loadedGoals,total:goals.length};
+  }
+  // Time spent in each patch of ice: yellow is a little, red is the most.
+  function heatImage(spots){
+    const S=4,cv=document.createElement('canvas');cv.width=200*S;cv.height=85*S;const c=cv.getContext('2d'),cells=new Map();
+    for(const [x,y] of spots){const k=`${Math.round(x/3)},${Math.round(y/3)}`;cells.set(k,(cells.get(k)||0)+1)}
+    const max=Math.max(1,...cells.values());
+    for(const [k,n] of [...cells].sort((a,b)=>a[1]-b[1])){const[i,j]=k.split(',').map(Number),px=(i*3+100)*S,py=(42.5-j*3)*S,w=Math.sqrt(n/max),g=c.createRadialGradient(px,py,0,px,py,6*S),hue=55-55*w;
+      g.addColorStop(0,`hsla(${hue},95%,50%,${.25+.6*w})`);g.addColorStop(1,`hsla(${hue},95%,50%,0)`);c.fillStyle=g;c.fillRect(px-6*S,py-6*S,12*S,12*S)}
+    return cv.toDataURL();
+  }
+  const rink=(half)=>`<rect x="${half?0:-100}" y="-42.5" width="${half?100:200}" height="85" rx="${half?14:28}" fill="#eef6ff"/>`+
+    `<path d="M0 -42.5V42.5" stroke="#c8102e" stroke-width="1"/><path d="M25 -42.5V42.5${half?'':'M-25 -42.5V42.5'}" stroke="#1d50a2" stroke-width="1"/><path d="M89 -36V36${half?'':'M-89 -36V36'}" stroke="#c8102e" stroke-width=".4"/>`+
+    (half?[-22,22]:[-22,22]).map(y=>[69,...(half?[]:[-69])].map(x=>`<circle cx="${x}" cy="${y}" r="15" fill="none" stroke="#c8102e" stroke-width=".4"/>`).join('')).join('')+
+    (half?[1]:[1,-1]).map(s=>`<path d="M${89*s} -6A6 6 0 0 ${s>0?0:1} ${89*s} 6Z" fill="#8ecbff"/><g transform="translate(${89*s} 0) scale(${s} 1)"><path d="M0 -3H3.5Q5 0 3.5 3H0" fill="#fff"/><path d="M1 -3V3M2 -3V3M3 -3V3M0 -1.5H4M0 0H4.3M0 1.5H4" stroke="#8d99ad" stroke-width=".2"/><path d="M0 -3H3.5Q5 0 3.5 3H0" fill="none" stroke="#8d99ad" stroke-width=".5"/><path d="M0 -3V3" stroke="#d4152f" stroke-width="1.1" stroke-linecap="round"/></g>`).join('');
+  // Canvas y grows downwards, so rink y is negated.
+  const shotMap=shots=>`<svg viewBox="-1 -44 102 88" aria-label="Shot map">${rink(true)}${[...shots].sort((a,b)=>(a[2]==='goal')-(b[2]==='goal')).map(([x,y,k])=>k==='goal'?`<circle cx="${x}" cy="${-y}" r="2.4" fill="#ffb238" stroke="#17122b" stroke-width=".8"/>`:k==='save'?`<circle cx="${x}" cy="${-y}" r="1.7" fill="#3fa9e0" stroke="#17122b" stroke-width=".4"/>`:`<path d="M${x-1.3} ${-y-1.3}l2.6 2.6m0 -2.6l-2.6 2.6" stroke="#6b6480" stroke-width=".6"/>`).join('')}</svg>`;
+  const heatMap=spots=>`<svg viewBox="-101 -44 202 88" aria-label="Heat map">${rink(false)}${spots.length?`<image href="${heatImage(spots)}" x="-100" y="-42.5" width="200" height="85"/>`:''}</svg>`;
+
+  function profile(p,team,games,plays,track){
+    const r=record(p,games,plays),goalie=p.positionCode==='G',played=games.filter(g=>r.by[g.id]),latest=played[0],full=`${name(p.firstName)} ${name(p.lastName)}`;
+    const line=g=>{const t=r.by[g.id];return !t?'<br>Did not dress':goalie?`<br>${t.saves} saves, ${t.against} against`:`<br>${t.goals} goal${t.goals===1?'':'s'}`};
+    const kinds=k=>r.shots.filter(s=>s[2]===k).length,spots=track.who[p.playerId]||[];
+    return `<section style="--c:${COLORS[team]||'#888'}"><div class="phead"><img class="mug" src="${esc(p.headshot)}" alt="${full}" loading="lazy" onerror="this.src='logo.svg'"><div>${logoTag(team,70)}<div class="big-name">${full}</div><p>#${p.sweaterNumber} · ${esc({C:'Centre',L:'Left wing',R:'Right wing',D:'Defence',G:'Goalie'}[p.positionCode]||p.positionCode)} · ${esc(team)}</p>
+      <h3>${latest?goalie?`Last match: ${r.by[latest.id].saves} saves, ${r.by[latest.id].against} goals against`:`Goals last match: ${r.by[latest.id].goals}`:'No recent matches'}</h3></div></div>
+      ${chips(games,line)}
+      <div class="maps"><div><h3>${goalie?'Shots faced':'Shot map'}</h3>${shotMap(r.shots)}<p class="key">● gold: goal ${kinds('goal')} · ● blue: saved ${kinds('save')}${goalie?'':` · × missed or blocked ${kinds('miss')}`}</p></div>
+      <div><h3>Heatmap, last ${played.length} match${played.length===1?'':'es'}</h3>${heatMap(spots)}<p class="key">${spots.length?`Where they were, sampled ten times a second (${(spots.length/10).toFixed(0)} s of tracking), attacking to the right.`:'No tracked positions for this player in these matches.'} The NHL only tracks the seconds around goals: ${track.goals} of ${track.total} goals loaded.</p></div></div></section>`;
+  }
+
+  // The dressed players by position. The NHL feeds used here don't give the starting lines.
+  function squad(team,players){
+    const row=(title,codes)=>{const list=players.filter(p=>codes.includes(p.positionCode));return !list.length?'':`<h3>${title}</h3><div class="squad">${list.map((p,i)=>`<figure style="--d:${i*60}ms"><img src="${esc(p.headshot)}" alt="" onerror="this.src='logo.svg'"><figcaption><b>${p.sweaterNumber}</b> ${name(p.lastName)}</figcaption></figure>`).join('')}</div>`};
+    return `<section data-wipe style="--c:${COLORS[team]||'#888'}"><h2>${logoTag(team,70)} ${esc(team)} squad</h2>${row('Forwards',['L','C','R'])}${row('Defence',['D'])}${row('Goalies',['G'])}</section>`;
+  }
   async function build(){
-    const matches=await load('data/matches.json'),ps=match.players;
-    const card=m=>{const r=m.score.home>m.score.away?'W':m.score.home<m.score.away?'L':'D';return `<span class="${r}"><b>${m.score.home} – ${m.score.away}</b>Sample match ${m.id}<br>Home v Away</span>`};
-    let html=`<section class="title" data-wipe><p>Match preview</p><div class="versus">${logoTag('home',260)}<b>Home <small>v</small> Away</b>${logoTag('away',260)}</div><p>Sample match ${match.id}</p></section>
-      <section data-wipe><h2>Results in this data set</h2><div class="form">${matches.map(card).join('')}</div><p class="key" style="text-align:center">The data is anonymised: no dates, names, coaches or referees. The two matches may not involve the same players.</p></section>`;
-    for(const team of ['home','away']){
-      const squad=ps.filter(p=>p.team===team);
-      html+=`<section data-wipe style="--c:${COLORS[team]}"><h2>${logoTag(team,70)} ${TEAM[team]} average positions</h2><div class="pitchbig">${svg(squad.filter(p=>p.minutes>=45).map(p=>`<g transform="translate(${p.avg[0]} ${p.avg[1]})"><circle r="2.8" fill="${p.keeper?'#f4d03f':COLORS[team]}" stroke="#fff" stroke-width=".5"/><text y="1" text-anchor="middle" font-size="2.9" font-weight="700" fill="${p.keeper?'#111':'#fff'}">${p.num}</text></g>`).join(''),'Average positions')}</div><p class="key" style="text-align:center">Where each player spent the match on average, attacking to the right. Players with 45 minutes or more.</p></section>`;
-      html+=squad.sort((a,b)=>a.num-b.num).map(p=>`<section style="--c:${COLORS[team]}"><div class="phead">${logoTag(team,150)}<div><div class="big-name">${esc(fullName(p.id)||`Player ${p.num}`)}</div><p>#${p.num} · ${TEAM[team]}${p.keeper?' · Goalkeeper':''}</p>
-        <h3>Goals this match: ${p.goals}</h3></div></div><div class="form"><span><b>${p.minutes}′</b>played</span><span><b>${p.dist} km</b>covered</span><span><b>${p.top} km/h</b>top speed</span><span><b>${p.shots.length}</b>shots</span><span><b>${p.passes}</b>passes</span></div>
-        <div class="maps"><div><h3>Shot map</h3>${svg(shots(p.shots),'Shot map')}<p class="key">Gold: goal. Teal: saved. ×: off target or blocked.</p></div><div><h3>Heatmap, whole match</h3>${svg(heat(p.heat),'Heatmap')}<p class="key">Tracked position, five times a second, attacking to the right.</p></div></div></section>`).join('');
+    const [rail,homeForm,awayForm]=await Promise.all([api(`api/gamecenter/${gameId}/right-rail`).catch(()=>({})),form(home).catch(()=>[]),form(away).catch(()=>[])]);
+    const plays={[gameId]:pbp};
+    await Promise.all([...new Set([...homeForm,...awayForm].map(g=>g.id))].filter(id=>!plays[id]).map(async id=>plays[id]=await api(`api/gamecenter/${id}/play-by-play`).catch(()=>null)));
+    const track=await positions(plays,(n,of)=>{body.innerHTML=`<section><h2>Loading player tracking… ${n} of ${of}</h2></section>`});
+    const info=rail.gameInfo||{},people=(list,role)=>(list||[]).map(o=>`<p>${role}<b>${name(o.fullName||o)}</b>${o.sweaterNumber?'#'+o.sweaterNumber:''}</p>`).join('');
+    const sides=[[away,info.awayTeam,awayForm,pbp.awayTeam?.id],[home,info.homeTeam,homeForm,pbp.homeTeam?.id]];
+    let html=`<section class="title" data-wipe><p>Match preview</p><div class="versus">${logoTag(away,260)}<b>${esc(away)} <small>at</small> ${esc(home)}</b>${logoTag(home,260)}</div><p>${esc(G.gameDate)} ${name(G.venue)}</p></section>
+      <section data-wipe><h2>Officials</h2><div class="people">${people(info.referees,'Referee')+people(info.linesmen,'Linesman')||'<p>Not published for this game.</p>'}</div></section>
+      <section><h2>Coaches</h2><div class="people">${sides.map(([t,s])=>`<p>${logoTag(t,40)} ${esc(t)} head coach<b>${name(s?.headCoach)||'Not published'}</b></p>`).join('')}</div></section>
+      ${sides.map(([t,,games])=>`<section><h2>${logoTag(t,70)} ${esc(t)}: last ${games.length} matches</h2>${chips(games)}</section>`).join('')}`;
+    for(const [team,,games,teamId] of sides){
+      const players=(pbp.rosterSpots||[]).filter(p=>p.teamId===teamId).sort((a,b)=>a.sweaterNumber-b.sweaterNumber);
+      html+=squad(team,players)+players.map(p=>profile(p,team,games,plays,track)).join('');
     }
     return html;
   }
 
-  const seconds=el=>el.classList.contains("title")?6:el.querySelector(".phead")?8:el.querySelector(".pitchbig")?9:6;
+  const seconds=el=>el.classList.contains('title')?6:el.querySelector('.phead')?8:el.querySelector('.squad')?9:6;
   const label=()=>root.querySelector('#ipause').textContent=paused?'Play':'Pause';
   function show(i){
     at=(i+slides.length)%slides.length;shown=0;slides.forEach((el,j)=>el.classList.toggle('on',j===at));
