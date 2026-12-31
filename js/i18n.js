@@ -3,7 +3,7 @@
 // drop its exported file into i18n/ and add one line to LANGUAGES below.
 const LANGUAGES=[
   {code:'en',name:'English'},
-  // {code:'fr',name:'Français'},
+  {code:'fr',name:'Français'},
 ];
 const I18N=(()=>{
   const supported=code=>LANGUAGES.some(l=>l.code===code)?code:null;
