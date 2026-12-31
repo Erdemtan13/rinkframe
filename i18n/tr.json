@@ -52,6 +52,8 @@
   "controls.names": "İsimler",
   "controls.speed": "Hız",
   "controls.smooth": "Yumuşak (ara değerli)",
+  "controls.soundOn": "Ses açık",
+  "controls.soundOff": "Ses kapalı",
   "events.heading": "Goller ve kurtarışlar",
   "events.all": "Tümü",
   "events.goals": "Goller",

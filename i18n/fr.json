@@ -52,6 +52,8 @@
   "controls.names": "Noms",
   "controls.speed": "Vitesse",
   "controls.smooth": "Lisse (interpolé)",
+  "controls.soundOn": "Son activé",
+  "controls.soundOff": "Son coupé",
   "events.heading": "Buts et arrêts",
   "events.all": "Tous",
   "events.goals": "Buts",

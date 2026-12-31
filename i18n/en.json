@@ -52,6 +52,8 @@
   "controls.names": "Names",
   "controls.speed": "Speed",
   "controls.smooth": "Smooth (interpolated)",
+  "controls.soundOn": "Sound on",
+  "controls.soundOff": "Sound off",
   "events.heading": "Goals and saves",
   "events.all": "All",
   "events.goals": "Goals",

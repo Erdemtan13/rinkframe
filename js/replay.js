@@ -10,7 +10,10 @@ async function start(){
   const goalies=new Set(roster.filter(p=>p.positionCode==='G').map(p=>p.playerId));
   const S=createScene($('#view'),home,COLORS[home]||'#888'),players={},trails=createTrails(S.scene);
   $('#title').innerHTML=`${logoTag(away,44)}${esc(t('replay.titleLine',{away,home,date:G.gameDate,awayScore:G.awayTeam.score??0,homeScore:G.homeTeam.score??0}))}${logoTag(home,44)}`;
-  let F=[],motion={},holder=[],slow=false,info=null,goal,clockT=0,playing=false,last,sel=null,mode=null,shotEnd=0;
+  let F=[],motion={},holder=[],slow=false,info=null,goal,clockT=0,playing=false,last,sel=null,mode=null,shotEnd=0,involved=new Set();
+  const sfx=createSfx();
+  // Slow-mo shows only puck touchers + both goalies; full speed shows everyone.
+  const shownPlayer=id=>!slow||involved.has(id);
   // Follow player: whoever was clicked, else the goal scorer, else whoever is nearest the puck.
   const scorer=()=>{const s=players[goal?.playerId];return s?.mesh.visible?s:null};
   const followed=()=>sel||scorer()||Object.values(players).filter(p=>p.mesh.visible).sort((a,b)=>a.mesh.position.distanceTo(S.ball.position)-b.mesh.position.distanceTo(S.ball.position))[0];
@@ -57,7 +60,7 @@ async function start(){
   function drawFlat(){
     if(!flatOn||!F.length)return;
     const i=clockT|0,marked=(sel||scorer())?.id,list=Object.values(players).filter(p=>p.mesh.visible).map(p=>{const who=spot[p.id];return{id:p.id,team:p.team,x:p.mesh.position.x,z:p.mesh.position.z,mark:p.id===marked,label:$('#names').checked&&who?`${who.firstName.default[0]}. ${who.lastName.default}`:p.n}});
-    const lines=[];if($('#tr').checked)for(const [key,o] of Object.entries(F[i].onIce)){const points=[],from=Math.max(0,i-(o.playerId?16:40));let prev;
+    const lines=[];if($('#tr').checked)for(const [key,o] of Object.entries(F[i].onIce)){if(o.playerId&&!shownPlayer(o.playerId))continue;const points=[],from=Math.max(0,i-(o.playerId?16:40));let prev;
       for(let j=from;j<=i;j++){const q=F[j].onIce[key];if(q?.x==null){points.length=0;prev=null;continue}const x=q.x/12-100,z=q.y/12-42.5;points.push([x,z,.8+2.4*Math.min(1,prev?Math.hypot(x-prev[0],z-prev[1])*10/70:0)]);prev=[x,z]}
       lines.push({points,color:o.playerId?COLORS[o.teamAbbrev]||'#888':n=>puckColor(i-points.length+1+n)})}
     flat.draw($('#theme').value,list,S.ball.visible?S.ball.position:null,lines);
@@ -72,15 +75,15 @@ async function start(){
       if(!o.playerId){S.ball.visible=true;S.ball.position.set(x,.5,z);continue}
       const p=players[o.playerId]||={mesh:S.player(o.teamAbbrev,COLORS[o.teamAbbrev]||'#888',o.sweaterNumber,goalies.has(o.playerId)),team:o.teamAbbrev,n:o.sweaterNumber,id:o.playerId};
       const who=spot[o.playerId];p.mesh.userData.setLabel($('#names').checked&&who?`${who.firstName.default[0]}. ${who.lastName.default}`:o.sweaterNumber);
-      p.mesh.visible=true;const dx=x-p.mesh.position.x,dz=z-p.mesh.position.z;if(Math.hypot(dx,dz)>.2)p.mesh.rotation.y=Math.atan2(dx,dz);
+      p.mesh.visible=shownPlayer(o.playerId);const dx=x-p.mesh.position.x,dz=z-p.mesh.position.z;if(Math.hypot(dx,dz)>.2)p.mesh.rotation.y=Math.atan2(dx,dz);
       p.mesh.position.set(x,0,z);p.mesh.userData.ring.visible=sel===p;
     }
     Object.values(players).forEach(p=>p.mesh.visible&&pose(p));
     for(const side of [-1,1])S.ripple(side,!goal.save&&info&&info.side===side?clockT-info.c:-1);
-    trails.draw(F,clockT,$('#tr').checked,$('#sm').checked,(o,j)=>o.playerId?COLORS[o.teamAbbrev]||'#888':puckColor(j));aim();score();overlay();
+    trails.draw(F,clockT,$('#tr').checked,$('#sm').checked,(o,j)=>o.playerId?COLORS[o.teamAbbrev]||'#888':puckColor(j),o=>!o.playerId||shownPlayer(o.playerId));aim();score();overlay();
     S.board(away,home,`${goal.awayScore} - ${goal.homeScore}`,t('replay.periodTime',{period:goal.period,time:goal.timeInPeriod}));
     drawFlat();$('#seek').value=i;$('#clock').textContent=t('replay.clock',{seconds:((F[i].timeStamp-F[0].timeStamp)/10).toFixed(1)});
-    let text=t('stats.clickPlayer');const stat=mode==='player'?followed():sel;
+    let text=t('stats.clickPlayer');const stat=mode==='player'?followed():(sel&&shownPlayer(sel.id)?sel:slow?scorer():sel);
     if(stat){let d=0,v=0,prev;for(let j=0;j<=i;j++){const o=Object.values(F[j].onIce).find(o=>o.playerId===stat.id);if(o&&prev){const step=Math.hypot(o.x-prev.x,o.y-prev.y)/12,dt=(F[j].timeStamp-prev.ts)/10;d+=step;v=dt?step/dt:0}else v=0;prev=o&&{x:o.x,y:o.y,ts:F[j].timeStamp}}
       text=t('stats.player',{team:stat.team,number:stat.n,speed:(v*1.097).toFixed(1),distance:(d*.3048).toFixed(0)})}
     $('#stats').textContent=text;
@@ -126,12 +129,12 @@ async function start(){
   }
   function begin(isSlow){Object.values(players).forEach(p=>p.side=0);slow=isSlow;sel=null;
     clockT=isSlow?(info?Math.max(0,info.r-20):Math.max(0,F.length-50)):0;
-    shotEnd=info?Math.min(F.length-1,info.c+12):F.length-1;draw();overlay();toggle(true)}
+    shotEnd=info?Math.min(F.length-1,info.c+12):F.length-1;sfx.reset(clockT);draw();overlay();toggle(true)}
   const replay=()=>{toggle(false);wipe(()=>begin(true))};
   const live=()=>{toggle(false);wipe(()=>begin(false))};
-  function toggle(on){playing=on&&F.length>1;$('#pp').textContent=t(playing?'controls.pause':'controls.play');cancelAnimationFrame(raf);if(playing){if(clockT>=F.length-1)clockT=0;last=performance.now();raf=requestAnimationFrame(tick)}}
+  function toggle(on){if(on)sfx.unlock();playing=on&&F.length>1;$('#pp').textContent=t(playing?'controls.pause':'controls.play');cancelAnimationFrame(raf);if(playing){if(clockT>=F.length-1)clockT=0;last=performance.now();raf=requestAnimationFrame(tick)}}
   let raf;function tick(now){if(!playing)return;clockT+=Math.max(0,now-last)/100*(slow?.25:+$('#rate').value);last=now;
-    const stop=slow?shotEnd:F.length-1,end=clockT>=stop;if(end){clockT=stop;toggle(false)}draw();
+    const stop=slow?shotEnd:F.length-1,end=clockT>=stop;if(end){clockT=stop;toggle(false)}sfx.update(clockT,slow);draw();
     // Live goal, sweep into the slow-mo replay; after the replay, sweep back out to the full picture.
     if(!end)raf=requestAnimationFrame(tick);else if(!slow)timers=[setTimeout(replay,600)];else timers=[setTimeout(()=>wipe(()=>{slow=false;clockT=F.length-1;draw();overlay()}),900)]}
   async function load(g){
@@ -146,7 +149,7 @@ async function start(){
   async function open(g){
     toggle(false);cancelWipe();goal=g;F=[];$('#recon').hidden=true;slow=false;info=null;$('#ov').hidden=$('#replaybug').hidden=$('#bug').hidden=true;$('#now').textContent=t('now.loadingTracking');
     try{const data=await load(g);if(goal!==g)return;
-      F=data.frames;motion=measure();holder=possession();info=data.rebuilt?{r:g.release,c:g.stop}:g.save?trackedSave():shot();$('#recon').hidden=!data.rebuilt;clockT=0;sel=null;$('#seek').max=F.length-1;$('#now').textContent=t(g.save?'now.shotSaved':'now.goal',{team:g.teamAbbrev.default,name:g.name.default,away,awayScore:g.awayScore,homeScore:g.homeScore,home});wipe(()=>begin(false));
+      F=data.frames;motion=measure();holder=possession();info=data.rebuilt?{r:g.release,c:g.stop}:g.save?trackedSave():shot();const analysis=analyzePlay(F,g,info,goalies);involved=analysis.involved;sfx.setEvents(analysis.events);sfx.reset(0);$('#recon').hidden=!data.rebuilt;clockT=0;sel=null;$('#seek').max=F.length-1;$('#now').textContent=t(g.save?'now.shotSaved':'now.goal',{team:g.teamAbbrev.default,name:g.name.default,away,awayScore:g.awayScore,homeScore:g.homeScore,home});wipe(()=>begin(false));
     }catch(e){if(goal===g)$('#now').textContent=t('now.noTracking',{error:e.message})}
   }
   // Goals and saves together, in game order.
@@ -155,10 +158,12 @@ async function start(){
   $('#evs').innerHTML=events.map((g,i)=>`<li data-k="${g.save?'save':'goal'}"><button data-g="${i}">${logoTag(g.teamAbbrev.default,34)}<span>${esc(t('replay.periodTime',{period:g.period,time:g.timeInPeriod}))} ${esc(g.name.default)}</span>${g.save?`<em>${esc(t('events.save'))}</em>`:`<b>${g.awayScore} – ${g.homeScore}</b>`}</button></li>`).join('')||`<li>${esc(t('events.none'))}</li>`;
   createInfo({G,pbp,home,away,opening:()=>{cancelWipe();toggle(false)}});
   // Any manual control cancels a pending transition.
-  $('#pp').onclick=()=>{cancelWipe();toggle(!playing)};$('#seek').oninput=e=>{cancelWipe();toggle(false);clockT=+e.target.value;draw()};$('#sm').onchange=draw;$('#tr').onchange=draw;
+  $('#pp').onclick=()=>{cancelWipe();toggle(!playing)};$('#seek').oninput=e=>{cancelWipe();toggle(false);clockT=+e.target.value;sfx.reset(clockT);draw()};$('#sm').onchange=draw;$('#tr').onchange=draw;
   // Remember the choice between visits where the browser allows it.
   try{$('#names').checked=localStorage.getItem('names')==='1'}catch{}
   $('#names').onchange=e=>{try{localStorage.setItem('names',e.target.checked?'1':'0')}catch{}draw()};
+  const sfxBtn=$('#sfx'),sfxLabel=()=>{sfxBtn.textContent=t(sfx.enabled?'controls.soundOn':'controls.soundOff');sfxBtn.setAttribute('aria-pressed',sfx.enabled)};
+  sfxLabel();sfxBtn.onclick=()=>{sfx.setEnabled(!sfx.enabled);sfxLabel()};
   $('#slow').onclick=()=>{if(F.length)replay()};$('#live').onclick=()=>{if(F.length)live()};
   $('#theme').innerHTML=Object.entries(THEMES).map(([id,v])=>`<option value="${id}">${esc(t(v.nameKey))}</option>`).join('');
   try{$('#theme').value=localStorage.getItem('theme')||'normal';flatOn=localStorage.getItem('flat')==='1'}catch{}
@@ -170,8 +175,8 @@ async function start(){
   $('#theme').onchange=e=>{keep('theme',e.target.value);draw()};
   $('#flat').onclick=e=>{const id=flat.hit(e);sel=id==null?null:players[id];draw()};
   addEventListener('resize',drawFlat);dimension();
-  $('#view').onclick=e=>{const l=Object.values(players),n=S.hit(e,l.map(p=>p.mesh));if(n<0&&mode)return;sel=l[n]||null;draw()};
-  document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  $('#view').onclick=e=>{const l=Object.values(players).filter(p=>p.mesh.visible),n=S.hit(e,l.map(p=>p.mesh));if(n<0&&mode)return;sel=l[n]||null;draw()};
+  document.addEventListener('click',e=>{sfx.unlock();const b=e.target.closest('button');if(!b)return;
     if(b.dataset.g){document.querySelectorAll('#evs button').forEach(x=>x.classList.toggle('on',x===b));open(events[b.dataset.g])}
     else if(b.dataset.show){document.querySelectorAll('[data-show]').forEach(x=>x.setAttribute('aria-pressed',x===b));document.querySelectorAll('#evs li[data-k]').forEach(li=>li.hidden=b.dataset.show!=='all'&&li.dataset.k!==b.dataset.show)}
     else if(b.dataset.follow){mode=mode===b.dataset.follow?null:b.dataset.follow;slow=false;overlay();aim();draw()}

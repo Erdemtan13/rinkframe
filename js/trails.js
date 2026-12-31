@@ -13,10 +13,11 @@ function createTrails(scene){
   // Position of one entity at a fractional frame, or null if it wasn't recorded.
   const at=(F,key,t,smooth)=>{const i=Math.floor(t),a=F[i]?.onIce[key];if(a?.x==null)return null;const b=F[i+1]?.onIce[key],k=smooth?t-i:0;
     return{x:(a.x+((b?.x??a.x)-a.x)*k)/12-100,z:(a.y+((b?.y??a.y)-a.y)*k)/12-42.5,s:(F[i].timeStamp+((F[i+1]?.timeStamp??F[i].timeStamp)-F[i].timeStamp)*(t-i))/10}};
-  return {draw(F,t,show,smooth,colorOf){
+  return {draw(F,t,show,smooth,colorOf,visible){
     Object.values(meshes).forEach(m=>m.visible=false);if(!show)return;
     if(!smooth)t=Math.floor(t);
     for(const [key,o] of Object.entries(F[Math.floor(t)].onIce)){
+      if(visible&&!visible(o))continue; // slow-mo declutter: puck always passes
       // Newest first; stop where the recording has a gap.
       const N=(o.playerId?PLAYER:PUCK)/STEP+1,pts=[];for(let j=0;j<N;j++){const time=t-j*STEP;if(time<0)break;const p=at(F,key,time,true);if(!p)break;pts.push(p)}
       if(pts.length<2)continue;
