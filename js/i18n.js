@@ -9,7 +9,8 @@ const I18N=(()=>{
   const supported=code=>LANGUAGES.some(l=>l.code===code)?code:null;
   const pick=()=>{
     const fromUrl=new URLSearchParams(location.search).get('lang');
-    if(supported(fromUrl))return fromUrl;
+    // Any ?lang=xx is tried, even if not listed yet: if i18n/xx.json exists it loads.
+    if(fromUrl&&/^[a-z]{2,3}(-[a-z0-9]+)?$/i.test(fromUrl))return fromUrl.toLowerCase();
     try{const saved=localStorage.getItem('lang');if(supported(saved))return saved}catch{}
     for(const wanted of navigator.languages||[navigator.language]){
       const code=supported((wanted||'').toLowerCase().split('-')[0]);
@@ -17,7 +18,7 @@ const I18N=(()=>{
     }
     return 'en';
   };
-  const lang=pick();
+  let lang=pick();
   let messages={};
   // Small ICU MessageFormat formatter: {name}, {n, plural, one {...} other {...}}
   // with # for the number inside a plural, and '' for a literal apostrophe.
@@ -73,7 +74,7 @@ const I18N=(()=>{
   }
   const t=(key,params={})=>{
     const pattern=messages[key];
-    if(pattern===undefined)return key; // missing everywhere: show the key, never crash
+    if(typeof pattern!=='string')return key; // missing everywhere: show the key, never crash
     try{return format(pattern,params)}catch{return pattern}
   };
   const has=key=>key in messages;
@@ -99,8 +100,6 @@ const I18N=(()=>{
     select.setAttribute('aria-label',t('lang.label'));
     select.innerHTML=LANGUAGES.map(l=>`<option value="${l.code}">${l.name}</option>`).join('');
     select.value=lang;
-    // Pointless with one language; it appears by itself once a second is added.
-    if(LANGUAGES.length<2)select.hidden=true;
     select.onchange=()=>{
       try{localStorage.setItem('lang',select.value)}catch{}
       const url=new URL(location.href);
@@ -118,7 +117,11 @@ const I18N=(()=>{
   const ready=(async()=>{
     const english=await load('en');
     const chosen=lang==='en'?{}:await load(lang);
-    messages={...english,...chosen}; // per-key fallback to English
+    // Tolgee exports untranslated keys as null: drop those (and empties) so
+    // they fall back to English instead of blanking the text.
+    const clean=obj=>Object.fromEntries(Object.entries(obj).filter(([,v])=>typeof v==='string'&&v!==''));
+    if(lang!=='en'&&!Object.keys(clean(chosen)).length&&!supported(lang))lang='en';
+    messages={...clean(english),...clean(chosen)}; // per-key fallback to English
     document.documentElement.lang=lang;
     applyI18n();
     addLanguageSelect();
